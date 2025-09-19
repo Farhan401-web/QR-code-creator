@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en" >
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>QR Code Generator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
+  <style>
+    body {
+      font-family: 'Poppins', sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 1rem;
+    }
+    .card {
+      background: white;
+      border-radius: 1rem;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.15);
+      max-width: 400px;
+      width: 100%;
+      padding: 2rem;
+      text-align: center;
+      position: relative;
+    }
+    input:focus {
+      outline: none;
+      box-shadow: 0 0 8px 2px #7f5af0;
+      border-color: #7f5af0;
+    }
+    #qrCanvas {
+      margin: 1rem auto;
+      border-radius: 1rem;
+      box-shadow: 0 8px 20px rgba(127, 90, 240, 0.3);
+      background: white;
+    }
+    .btn-primary {
+      background: #7f5af0;
+      color: white;
+      font-weight: 600;
+      padding: 0.75rem 1.5rem;
+      border-radius: 0.75rem;
+      box-shadow: 0 8px 15px rgba(127, 90, 240, 0.3);
+      transition: background 0.3s ease, box-shadow 0.3s ease;
+    }
+    .btn-primary:hover {
+      background: #6a45d8;
+      box-shadow: 0 12px 20px rgba(106, 69, 216, 0.5);
+    }
+    .btn-secondary {
+      background: #e0e7ff;
+      color: #4f46e5;
+      font-weight: 600;
+      padding: 0.5rem 1rem;
+      border-radius: 0.75rem;
+      box-shadow: 0 6px 12px rgba(79, 70, 229, 0.2);
+      transition: background 0.3s ease;
+    }
+    .btn-secondary:hover {
+      background: #c7d2fe;
+    }
+    .tooltip {
+      position: relative;
+      display: inline-block;
+      cursor: pointer;
+    }
+    .tooltip .tooltiptext {
+      visibility: hidden;
+      width: 140px;
+      background-color: #7f5af0;
+      color: #fff;
+      text-align: center;
+      border-radius: 0.5rem;
+      padding: 0.5rem;
+      position: absolute;
+      z-index: 1;
+      bottom: 125%;
+      left: 50%;
+      margin-left: -70px;
+      opacity: 0;
+      transition: opacity 0.3s;
+      font-size: 0.875rem;
+      user-select: none;
+    }
+    .tooltip:hover .tooltiptext {
+      visibility: visible;
+      opacity: 1;
+    }
+    .spinner {
+      border: 4px solid #f3f3f3;
+      border-top: 4px solid #7f5af0;
+      border-radius: 50%;
+      width: 30px;
+      height: 30px;
+      animation: spin 1s linear infinite;
+      margin: 1rem auto;
+    }
+    @keyframes spin {
+      0% { transform: rotate(0deg);}
+      100% { transform: rotate(360deg);}
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1 class="text-3xl font-extrabold text-purple-700 mb-6 select-none">QR Code Generator</h1>
+    <label for="urlInput" class="block text-left text-gray-700 font-semibold mb-2">Enter URL</label>
+    <input
+      type="url"
+      id="urlInput"
+      placeholder="https://example.com"
+      class="w-full border border-gray-300 px-4 py-3 rounded-lg text-gray-900 text-lg transition-shadow"
+      autocomplete="off"
+      spellcheck="false"
+    />
+    <p class="text-xs text-gray-400 mt-1 mb-4 select-none">Include http:// or https://</p>
+
+    <div class="flex justify-between gap-4 mb-4">
+      <button id="generateBtn" class="btn-primary flex-1" aria-label="Generate QR Code">Generate</button>
+      <button id="clearBtn" class="btn-secondary flex-1" aria-label="Clear Input and QR Code">Clear</button>
+    </div>
+
+    <div id="errorMessage" class="text-red-600 font-semibold mb-4 min-h-[1.25rem] select-none"></div>
+
+    <div id="loadingSpinner" class="spinner hidden" aria-label="Loading"></div>
+
+    <canvas id="qrCanvas" width="200" height="200" class="hidden"></canvas>
+
+    <div class="mt-4">
+      <a
+        id="downloadLink"
+        href="#"
+        download="qrcode.png"
+        class="tooltip btn-primary inline-block px-6 py-3 rounded-lg select-none hidden"
+        aria-label="Download QR Code"
+      >
+        Download QR Code
+        <span class="tooltiptext">Click to download QR code image</span>
+      </a>
+    </div>
+  </div>
+
+  <script>
+    const urlInput = document.getElementById('urlInput');
+    const generateBtn = document.getElementById('generateBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const qrCanvas = document.getElementById('qrCanvas');
+    const downloadLink = document.getElementById('downloadLink');
+    const errorMessage = document.getElementById('errorMessage');
+    const loadingSpinner = document.getElementById('loadingSpinner');
+
+    function showError(message) {
+      errorMessage.textContent = message;
+    }
+
+    function clearError() {
+      errorMessage.textContent = '';
+    }
+
+    function toggleLoading(show) {
+      if (show) {
+        loadingSpinner.classList.remove('hidden');
+        generateBtn.disabled = true;
+        clearBtn.disabled = true;
+      } else {
+        loadingSpinner.classList.add('hidden');
+        generateBtn.disabled = false;
+        clearBtn.disabled = false;
+      }
+    }
+
+    function validateUrl(url) {
+      try {
+        const parsed = new URL(url);
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+      } catch {
+        return false;
+      }
+    }
+
+    async function generateQRCode(url) {
+      toggleLoading(true);
+      clearError();
+      qrCanvas.classList.add('hidden');
+      downloadLink.classList.add('hidden');
+
+      try {
+        await QRCode.toCanvas(qrCanvas, url, {
+          width: 200,
+          margin: 2,
+          color: {
+            dark: '#7f5af0',
+            light: '#ffffff',
+          },
+        });
+
+        qrCanvas.classList.remove('hidden');
+
+        qrCanvas.toBlob((blob) => {
+          const url = URL.createObjectURL(blob);
+          downloadLink.href = url;
+          downloadLink.classList.remove('hidden');
+        });
+      } catch (err) {
+        showError('Failed to generate QR code. Please try again.');
+      } finally {
+        toggleLoading(false);
+      }
+    }
+
+    generateBtn.addEventListener('click', () => {
+      const url = urlInput.value.trim();
+      if (!url) {
+        showError('Please enter a URL.');
+        return;
+      }
+      if (!validateUrl(url)) {
+        showError('Please enter a valid URL starting with http:// or https://');
+        return;
+      }
+      generateQRCode(url);
+    });
+
+    clearBtn.addEventListener('click', () => {
+      urlInput.value = '';
+      qrCanvas.classList.add('hidden');
+      downloadLink.classList.add('hidden');
+      clearError();
+      urlInput.focus();
+    });
+
+    // Optional: Generate QR code as user types (debounced)
+    let debounceTimeout;
+    urlInput.addEventListener('input', () => {
+      clearTimeout(debounceTimeout);
+      clearError();
+      qrCanvas.classList.add('hidden');
+      downloadLink.classList.add('hidden');
+
+      const url = urlInput.value.trim();
+      if (!url) return;
+
+      debounceTimeout = setTimeout(() => {
+        if (validateUrl(url)) {
+          generateQRCode(url);
+        }
+      }, 700);
+    });
+
+    // Allow Enter key to generate QR code
+    urlInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        generateBtn.click();
+      }
+    });
+  </script>
+</body>
+</html>
